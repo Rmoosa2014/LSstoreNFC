@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Showroom NFC Writer</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; text-align: center; }
+        input { width: 90%; padding: 10px; margin: 10px 0; font-size: 16px; }
+        button { 
+            background-color: #007bff; color: white; border: none; 
+            padding: 15px 30px; font-size: 18px; border-radius: 5px; cursor: pointer;
+        }
+        button:active { background-color: #0056b3; }
+        #status { margin-top: 20px; font-weight: bold; color: #333; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+
+    <h2>Product NFC Writer</h2>
+    <p>Enter your product link below:</p>
+    
+    <input type="url" id="urlInput" value="https://myshop.com/product-01" placeholder="https://..." />
+    
+    <br><br>
+    
+    <button id="writeBtn">Write to Tag</button>
+
+    <p id="status">Status: Ready</p>
+
+    <script>
+        const writeBtn = document.getElementById("writeBtn");
+        const statusText = document.getElementById("status");
+        const urlInput = document.getElementById("urlInput");
+
+        writeBtn.addEventListener("click", async () => {
+            statusText.innerText = "Status: Approach NFC tag now...";
+            statusText.className = "";
+
+            // Check if browser supports Web NFC
+            if (!("NDEFReader" in window)) {
+                statusText.innerText = "Error: Web NFC not supported on this browser. Use Chrome on Android.";
+                statusText.className = "error";
+                return;
+            }
+
+            try {
+                // 1. Initialize the NFC Reader
+                const ndef = new NDEFReader();
+                
+                // 2. Prepare the data
+                // We write a record of type "url"
+                await ndef.write({
+                    records: [{ recordType: "url", data: urlInput.value }]
+                });
+
+                // 3. Success feedback
+                statusText.innerText = "Success! Link written successfully.";
+                statusText.className = "success";
+
+            } catch (error) {
+                // 4. Error handling
+                statusText.innerText = "Failed: " + error;
+                statusText.className = "error";
+            }
+        });
+    </script>
+</body>
+</html>
