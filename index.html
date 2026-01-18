@@ -2,70 +2,391 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LS Showroom NFC Writer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>StoreLink NFC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <style>
-        body { font-family: sans-serif; padding: 20px; text-align: center; }
-        input { width: 90%; padding: 10px; margin: 10px 0; font-size: 16px; }
-        button { 
-            background-color: #007bff; color: white; border: none; 
-            padding: 15px 30px; font-size: 18px; border-radius: 5px; cursor: pointer;
-        }
-        button:active { background-color: #0056b3; }
-        #status { margin-top: 20px; font-weight: bold; color: #333; }
-        .error { color: red; }
-        .success { color: green; }
+        body { -webkit-tap-highlight-color: transparent; }
+        .tap-effect:active { transform: scale(0.97); opacity: 0.9; }
+        /* Hide scrollbar for category chips */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
     </style>
 </head>
-<body>
+<body class="bg-gray-50 text-gray-800 h-screen flex flex-col font-sans overflow-hidden">
 
-    <h2>LS NFC Price Tag Conf.</h2>
-    <p>Enter your product link below:</p>
-    
-    <input type="url" id="urlInput" value="https://myshop.com/product-01" placeholder="https://..." />
-    
-    <br><br>
-    
-    <button id="writeBtn">Write to Tag</button>
+    <!-- Top Bar -->
+    <header class="bg-white shadow-sm flex-none z-20">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="bg-blue-600 text-white p-1.5 rounded-lg">
+                    <i class="ph-bold ph-broadcast text-xl"></i>
+                </div>
+                <h1 class="font-bold text-lg tracking-tight text-gray-900 leading-none">
+                    LS NFC STUDIO<br><span class="text-xs text-blue-600 font-normal">Configure LS NFC Card</span>
+                </h1>
+            </div>
+            <!-- Connection Status -->
+            <div class="text-[10px] font-bold px-2 py-1 bg-green-100 text-green-700 rounded-full flex items-center gap-1">
+                <div class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></div>
+                ONLINE
+            </div>
+        </div>
+    </header>
 
-    <p id="status">Status: Ready</p>
+    <!-- Main Content Area (Scrollable) -->
+    <main class="flex-1 overflow-y-auto no-scrollbar relative w-full max-w-md mx-auto bg-gray-50">
+        
+        <!-- VIEW: WRITE (Home) -->
+        <div id="view-write" class="min-h-full p-4 flex flex-col gap-6 animate-fade-in pb-24">
+            
+            <!-- Active Product Card (If selected) -->
+            <div id="selectedProductCard" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-2xl flex items-center gap-3 relative">
+                <img id="selectedImg" src="" class="w-12 h-12 rounded-lg object-cover bg-gray-200">
+                <div class="flex-1 min-w-0">
+                    <p class="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Ready to Write</p>
+                    <h3 id="selectedName" class="font-bold text-gray-900 truncate">Product Name</h3>
+                    <p id="selectedCode" class="text-xs text-gray-500 font-mono">CODE: ---</p>
+                </div>
+                <button onclick="clearSelection()" class="p-2 text-gray-400 hover:text-red-500">
+                    <i class="ph-bold ph-x"></i>
+                </button>
+            </div>
+
+            <!-- Manual Input Card -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                <div class="flex justify-between items-center mb-2">
+                    <label class="text-xs font-bold text-gray-400 uppercase tracking-wider">LS Product Link</label>
+                    <button onclick="pasteFromClipboard()" class="text-blue-600 text-xs font-semibold flex items-center gap-1">
+                        <i class="ph-bold ph-clipboard-text"></i> Paste
+                    </button>
+                </div>
+                <input type="url" id="urlInput" placeholder="https://lightingstores.com.sa/" 
+                    class="bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block w-full p-3.5 outline-none font-mono">
+            </div>
+
+            <!-- Big Write Button -->
+            <div class="flex-1 flex flex-col justify-center min-h-[200px]">
+                <button id="writeBtn" class="w-full bg-blue-600 active:bg-blue-700 text-white rounded-3xl shadow-xl shadow-blue-200 tap-effect transition-all h-48 flex flex-col items-center justify-center gap-2 relative overflow-hidden group">
+                    <div class="absolute inset-0 bg-gradient-to-tr from-blue-600 to-blue-500 z-0"></div>
+                    <div class="relative z-10 flex flex-col items-center">
+                        <i class="ph-fill ph-nfc text-5xl mb-2"></i>
+                        <span class="text-2xl font-bold">Tap to Write</span>
+                        <span class="text-blue-200 text-sm mt-1">Hold phone near tag</span>
+                    </div>
+                    <!-- Ripple Animation Circle -->
+                    <div class="absolute w-96 h-96 bg-white/10 rounded-full blur-3xl -translate-y-1/2 group-active:scale-150 transition-transform duration-500"></div>
+                </button>
+            </div>
+
+            <!-- Status Box -->
+            <div id="statusBox" class="hidden p-4 rounded-xl text-sm border flex items-center gap-3 transition-all">
+                <div id="statusIconBg" class="p-2 rounded-full bg-blue-100 text-blue-600">
+                    <i id="statusIcon" class="ph-fill ph-info text-lg"></i>
+                </div>
+                <div>
+                    <p id="statusTitle" class="font-bold">Status</p>
+                    <p id="statusMsg" class="text-xs opacity-90">Waiting...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW: CATALOG (Store) -->
+        <div id="view-catalog" class="hidden min-h-full flex flex-col animate-fade-in pb-24">
+            
+            <!-- Search & Filter Header -->
+            <div class="bg-white p-4 shadow-sm sticky top-0 z-10 space-y-3">
+                <!-- Search -->
+                <div class="relative">
+                    <i class="ph-bold ph-magnifying-glass absolute left-3 top-3.5 text-gray-400"></i>
+                    <input type="text" id="searchInput" onkeyup="filterCatalog()" placeholder="Search Name or Code (e.g. LI152...)" 
+                        class="w-full pl-10 pr-4 py-3 bg-gray-100 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all outline-none">
+                </div>
+                
+                <!-- Categories -->
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="categoryList">
+                    <!-- Injected by JS -->
+                </div>
+            </div>
+
+            <!-- Product Grid -->
+            <div id="catalogGrid" class="p-4 grid grid-cols-2 gap-4">
+                <!-- Injected by JS -->
+            </div>
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden flex-col items-center justify-center py-20 text-gray-400">
+                <i class="ph-duotone ph-package text-4xl mb-2"></i>
+                <p class="text-sm">No products found</p>
+            </div>
+        </div>
+
+        <!-- VIEW: SAVED (History) -->
+        <div id="view-saved" class="hidden min-h-full p-4 flex flex-col gap-4 animate-fade-in pb-24">
+            <div class="flex justify-between items-center">
+                <h2 class="font-bold text-xl">Quick List</h2>
+                <button onclick="clearSaved()" class="text-xs text-red-500 font-medium bg-red-50 px-2 py-1 rounded">Clear</button>
+            </div>
+            <div id="savedList" class="flex flex-col gap-3">
+                <!-- Injected by JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom Navigation Bar (Mobile Style) -->
+    <nav class="fixed bottom-0 w-full bg-white border-t border-gray-200 pb-safe z-30 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
+        <div class="max-w-md mx-auto flex justify-around items-center h-16">
+            <button onclick="switchTab('write')" id="nav-write" class="nav-btn w-full h-full flex flex-col items-center justify-center gap-1 text-blue-600">
+                <i class="ph-fill ph-broadcast text-2xl"></i>
+                <span class="text-[10px] font-bold">Write</span>
+            </button>
+            
+            <button onclick="switchTab('catalog')" id="nav-catalog" class="nav-btn w-full h-full flex flex-col items-center justify-center gap-1 text-gray-400 hover:text-gray-600">
+                <i class="ph-bold ph-storefront text-2xl"></i>
+                <span class="text-[10px] font-bold">Catalog</span>
+            </button>
+            
+            <button onclick="switchTab('saved')" id="nav-saved" class="nav-btn w-full h-full flex flex-col items-center justify-center gap-1 text-gray-400 hover:text-gray-600">
+                <i class="ph-bold ph-list-heart text-2xl"></i>
+                <span class="text-[10px] font-bold">Saved</span>
+            </button>
+        </div>
+    </nav>
 
     <script>
-        const writeBtn = document.getElementById("writeBtn");
-        const statusText = document.getElementById("status");
+        // --- 1. MOCK DATA (Connect this to your real DB later) ---
+        const sampleProducts = [
+            { id: "LI152365", name: "Melora LED 18W Pendant", cat: "Living Room", img: "https://cdn.salla.sa/XedQpd/0aa93541-f11d-416a-89d9-ecc3944c218a-500x500-kTsILLqLv0RsOBcP6MIxZZCEykVwhE03lqMIGWSy.jpg", url: "https://lightingstores.com.sa/" },
+            { id: "LI152366", name: "Oak Coffee Table", cat: "Living Room", img: "https://cdn.salla.sa/XedQpd/3519ada4-a3c8-415f-84a6-024d17232958-500x500-c2aQJJsdRGRXoqaegpnSTRFJoI3YqlBLAJIdrYBX.jpg", url: "https://lightingstores.com.sa/" },
+            { id: "LI152367", name: "Arc Floor Lamp", cat: "Living Room", img: "https://cdn.salla.sa/XedQpd/dfc7dae6-91bb-49a4-a598-4ecbb8f6c6f7-500x500-lNFqbfqgtODNUdqpEcIlx0jJUjHdiqBoz3QjKwkM.jpg", url: "https://lightingstores.com.sa/" },
+            { id: "BE998877", name: "King Size Bed Frame", cat: "Bedroom", img: "https://cdn.salla.sa/form-builder/GzMZ02TcROcYB8Tpzc4Z6SUaFnzFQd6sp1swOl2q.webp", url: "https://lightingstores.com.sa/" },
+            { id: "BE998878", name: "Minimalist Nightstand", cat: "Bedroom", img: "https://cdn.salla.sa/XedQpd/b38e2606-7d4e-4157-907a-3ddc7b0a1673-1000x1000-AVM22EZA4sdbvT9ZbVolY5FGWhpoYP2iB3fYD4rs.png", url: "https://lightingstores.com.sa/" },
+            { id: "KI554433", name: "Marble Dining Table", cat: "Kitchen", img: "https://cdn.salla.sa/XedQpd/142cc85d-e787-4729-89b1-e96edbd6a0c9-1000x1000-xY2ecqSL6ZT2W36ann5FsrEJVlPFaZgG2SisE9FB.png", url: "https://lightingstores.com.sa/" },
+            { id: "KI554434", name: "Pro Chef Knife Set", cat: "Kitchen", img: "https://cdn.salla.sa/XedQpd/85e153ab-55b2-40b2-86b5-73273f3f80df-1000x1000-yXKLA3B1sWMLnoq8kIcxMWQGXWy0sK7pFdM9ZuAe.png", url: "https://mystore.com/p/knife-07" },
+            { id: "OF112233", name: "Ergo Mesh Chair", cat: "Office", img: "https://cdn.salla.sa/XedQpd/08707874-be5d-43b1-81cd-b8c424d15142-1000x1000-UPtAGyy5P2NTYC7kcQlHh51oohiTxM0JKD2xQj37.jpg", url: "https://mystore.com/p/chair-08" },
+            { id: "OF112234", name: "Standing Desk", cat: "Office", img: "hhttps://cdn.salla.sa/XedQpd/7e490b8e-0aee-4cdb-b96c-532dce2bbd93-1000x853-fcwN692jILz6Ouu6BHoqfsRQwZcLmvLfiCT28A2C.png", url: "https://mystore.com/p/desk-09" },
+            { id: "OF112235", name: "Wooden Bookshelf", cat: "Office", img: "https://cdn.salla.sa/XedQpd/ed07d825-4fa4-4635-911e-ecf393a12e42-1000x1000-A4t3wY3EswpOe8omMEZtYnXPUoSUz5ZKg7rqN553.jpg", url: "https://mystore.com/p/shelf-10" },
+        ];
+
+        // --- 2. STATE & DOM ELEMENTS ---
         const urlInput = document.getElementById("urlInput");
+        const statusBox = document.getElementById("statusBox");
+        let activeCategory = "All";
+        let savedProducts = JSON.parse(localStorage.getItem("storelink_saved")) || [];
 
-        writeBtn.addEventListener("click", async () => {
-            statusText.innerText = "Status: Approach NFC tag now...";
-            statusText.className = "";
+        // --- 3. CORE FUNCTIONS ---
 
-            // Check if browser supports Web NFC
+        // Initialize
+        function init() {
+            renderCategories();
+            renderCatalog();
+            renderSaved();
+        }
+
+        // Switch Tabs (Bottom Nav)
+        function switchTab(tabName) {
+            // Hide all views
+            ['write', 'catalog', 'saved'].forEach(t => document.getElementById(`view-${t}`).classList.add('hidden'));
+            // Reset nav buttons
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-blue-600');
+                btn.classList.add('text-gray-400');
+                btn.querySelector('i').classList.replace('ph-fill', 'ph-bold');
+            });
+
+            // Show target
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-${tabName}`);
+            activeBtn.classList.remove('text-gray-400');
+            activeBtn.classList.add('text-blue-600');
+            activeBtn.querySelector('i').classList.replace('ph-bold', 'ph-fill');
+        }
+
+        // --- CATALOG LOGIC ---
+
+        function renderCategories() {
+            const cats = ["All", ...new Set(sampleProducts.map(p => p.cat))];
+            const container = document.getElementById("categoryList");
+            container.innerHTML = cats.map(c => `
+                <button onclick="setCategory('${c}')" 
+                    class="px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${activeCategory === c ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-200 text-gray-600'}">
+                    ${c}
+                </button>
+            `).join('');
+        }
+
+        function setCategory(c) {
+            activeCategory = c;
+            renderCategories();
+            filterCatalog();
+        }
+
+        function filterCatalog() {
+            const term = document.getElementById("searchInput").value.toLowerCase();
+            const filtered = sampleProducts.filter(p => {
+                const matchesCat = activeCategory === "All" || p.cat === activeCategory;
+                const matchesSearch = p.name.toLowerCase().includes(term) || p.id.toLowerCase().includes(term);
+                return matchesCat && matchesSearch;
+            });
+            renderCatalog(filtered);
+        }
+
+        function renderCatalog(items = sampleProducts) {
+            const grid = document.getElementById("catalogGrid");
+            const empty = document.getElementById("emptyState");
+            
+            if (items.length === 0) {
+                grid.innerHTML = '';
+                empty.classList.replace('hidden', 'flex');
+                return;
+            }
+            empty.classList.replace('flex', 'hidden');
+
+            grid.innerHTML = items.map(p => `
+                <div onclick="selectProduct('${p.id}')" class="bg-white rounded-xl p-3 shadow-sm border border-gray-100 active:scale-95 transition-transform">
+                    <div class="relative mb-2">
+                        <img src="${p.img}" class="w-full aspect-square object-cover rounded-lg bg-gray-100">
+                        <span class="absolute top-1 right-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded backdrop-blur-sm">${p.cat}</span>
+                    </div>
+                    <div class="space-y-0.5">
+                        <h4 class="font-bold text-sm text-gray-800 leading-tight truncate">${p.name}</h4>
+                        <p class="text-[10px] text-gray-400 font-mono">#${p.id}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function selectProduct(id) {
+            const product = sampleProducts.find(p => p.id === id);
+            if (!product) return;
+
+            // 1. Set Input
+            urlInput.value = product.url;
+
+            // 2. Show Active Card in Write View
+            document.getElementById("selectedProductCard").classList.remove("hidden");
+            document.getElementById("selectedImg").src = product.img;
+            document.getElementById("selectedName").innerText = product.name;
+            document.getElementById("selectedCode").innerText = "CODE: " + product.id;
+
+            // 3. Switch Tab
+            switchTab('write');
+
+            // 4. Feedback
+            // Optional: Auto-save to "Quick List"
+            addToSaved(product);
+        }
+
+        function clearSelection() {
+            document.getElementById("selectedProductCard").classList.add("hidden");
+            urlInput.value = "";
+        }
+
+        // --- NFC WRITE LOGIC ---
+
+        document.getElementById("writeBtn").addEventListener("click", async () => {
+            const url = urlInput.value;
+            if (!url) {
+                showStatus("error", "Missing Link", "Please select a product or paste a link.");
+                return;
+            }
+
+            // UI Feedback
+            showStatus("waiting", "Ready to Write", "Hold phone near the tag...");
+            
             if (!("NDEFReader" in window)) {
-                statusText.innerText = "Error: Web NFC not supported on this browser. Use Chrome on Android.";
-                statusText.className = "error";
+                showStatus("error", "Not Supported", "Please use Chrome on Android.");
                 return;
             }
 
             try {
-                // 1. Initialize the NFC Reader
                 const ndef = new NDEFReader();
-                
-                // 2. Prepare the data
-                // We write a record of type "url"
-                await ndef.write({
-                    records: [{ recordType: "url", data: urlInput.value }]
-                });
-
-                // 3. Success feedback
-                statusText.innerText = "Success! Link written successfully.";
-                statusText.className = "success";
-
-            } catch (error) {
-                // 4. Error handling
-                statusText.innerText = "Failed: " + error;
-                statusText.className = "error";
+                await ndef.write({ records: [{ recordType: "url", data: url }] });
+                showStatus("success", "Write Success!", "Tag updated successfully.");
+                if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            } catch (err) {
+                showStatus("error", "Failed", err.message);
             }
         });
+
+        // --- SAVED LIST LOGIC ---
+
+        function addToSaved(product) {
+            // Avoid duplicates
+            if (savedProducts.some(p => p.id === product.id)) return;
+            savedProducts.unshift(product);
+            if (savedProducts.length > 20) savedProducts.pop(); // Keep last 20
+            localStorage.setItem("storelink_saved", JSON.stringify(savedProducts));
+            renderSaved();
+        }
+
+        function renderSaved() {
+            const list = document.getElementById("savedList");
+            if (savedProducts.length === 0) {
+                list.innerHTML = `<div class="text-center text-gray-400 py-10 text-sm">Recently used products will appear here.</div>`;
+                return;
+            }
+            list.innerHTML = savedProducts.map(p => `
+                <div class="bg-white p-3 rounded-xl shadow-sm border border-gray-100 flex items-center gap-3">
+                    <img src="${p.img}" class="w-10 h-10 rounded-lg object-cover bg-gray-100">
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-bold text-sm truncate">${p.name}</h4>
+                        <p class="text-[10px] text-gray-400 font-mono">${p.id}</p>
+                    </div>
+                    <button onclick="selectProduct('${p.id}')" class="bg-blue-50 text-blue-600 p-2 rounded-lg tap-effect">
+                        <i class="ph-bold ph-arrow-u-left"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function clearSaved() {
+            if(confirm("Clear history?")) {
+                savedProducts = [];
+                localStorage.removeItem("storelink_saved");
+                renderSaved();
+            }
+        }
+
+        // --- HELPERS ---
+
+        function showStatus(type, title, msg) {
+            const box = document.getElementById("statusBox");
+            const icon = document.getElementById("statusIcon");
+            const iconBg = document.getElementById("statusIconBg");
+            
+            box.classList.remove("hidden");
+            
+            const styles = {
+                waiting: { bg: "bg-yellow-50", border: "border-yellow-200", icon: "ph-spinner animate-spin", text: "text-yellow-700", iconBg: "bg-yellow-100 text-yellow-600" },
+                success: { bg: "bg-green-50", border: "border-green-200", icon: "ph-check-circle", text: "text-green-700", iconBg: "bg-green-100 text-green-600" },
+                error: { bg: "bg-red-50", border: "border-red-200", icon: "ph-warning-circle", text: "text-red-700", iconBg: "bg-red-100 text-red-600" }
+            };
+
+            const s = styles[type];
+            box.className = `p-4 rounded-xl text-sm border flex items-center gap-3 transition-all ${s.bg} ${s.border} ${s.text}`;
+            icon.className = `ph-fill text-lg ${s.icon}`;
+            iconBg.className = `p-2 rounded-full ${s.iconBg}`;
+            
+            document.getElementById("statusTitle").innerText = title;
+            document.getElementById("statusMsg").innerText = msg;
+        }
+
+        async function pasteFromClipboard() {
+            try {
+                const text = await navigator.clipboard.readText();
+                urlInput.value = text;
+                showStatus("success", "Pasted", "Link ready.");
+            } catch (err) {
+                alert("Please allow clipboard access or paste manually.");
+            }
+        }
+
+        // Boot
+        init();
+
     </script>
 </body>
 </html>
